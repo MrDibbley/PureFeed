@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updated": "2026-10-22.3",
+  "updated": "2026-12-29.1",
   "notes": "Detection data for assets/filter.js. See docs/selectors.md for how each signal was found. All strings are matched case-insensitively after icon glyphs are stripped. Bump \"updated\" on every change (e.g. 2026-10-17.2): the app ignores downloaded files older than its built-in copy.",
 
   "units": {
@@ -90,6 +90,7 @@
     "menuItemText": ["Feeds"],
     "titleSelector": "[data-testid=\"nav_bar_component\"]",
     "titleText": ["Feeds"],
+    "chipSelector": "[role=\"tab\"], [role=\"button\"][aria-label]",
     "filterChips": {
       "all": "All",
       "favourites": "Favourites",
@@ -99,6 +100,14 @@
     },
     "timeoutMs": 10000,
     "switchTimeoutMs": 6000
+  },
+
+  "preload": {
+    "notes": "Loads the next posts before you reach the end. The feed list ends with a marker Facebook only acts on once it's on screen; the app makes that happen this many screens early. Feeds uses on-visible, the ranked feed on-first-visibility. screens: 0 turns it off. pathPattern: the main feed and Feeds (/), a group (/groups/name/), and profiles and Pages (/name/ or /profile.php); the listed words are Facebook's own screens. Needs app 1.0.7+; older versions ignore it.",
+    "screens": 10,
+    "pathPattern": "^/(?:$|profile\\.php$|groups/[^/]+/?$|(?!(?:messages|notifications|bookmarks|friends|groups|search|watch|reel|reels|stories|marketplace|settings|events|gaming|saved|memories|login|photo|photos|video|videos|menu|home)/?$)(?!.*\\.php)[\\w.-]+/?$)",
+    "triggerSelector": "[data-fd-action]",
+    "markerSelector": "[data-on-visible-action-id], [data-on-first-visibility-action-id]"
   },
 
   "video": {

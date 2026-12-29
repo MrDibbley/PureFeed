@@ -185,6 +185,7 @@
       noAutoplay: !!settings.noAutoplay,
       videoBox: (rules.video && rules.video.containerSelector) || '[data-mcomponent="MVideo"]',
       feeds: rules.feeds || null,
+      preload: rules.preload || null,
       photoSave: rules.photoSave || { buttonSelector: '[aria-label="Save"]', pathPattern: '^/photo', timeoutMs: 30000 },
       startOnFeeds: !!settings.startOnFeeds,
       nativeFrame: !!settings.nativeFrame,
@@ -253,6 +254,7 @@
     var css = [
       // Normal mode: matched things are gone.
       'html:not([' + ATTR_DEBUG + ']) [' + ATTR_MATCH + '] { display: none !important; }',
+      preloadCss(),
       // Debug mode: outline plus a tag in the top-right corner naming the rule.
       'html[' + ATTR_DEBUG + '] [' + ATTR_MATCH + '] { outline: 3px solid #888 !important; outline-offset: -3px; }',
       'html[' + ATTR_DEBUG + '] [' + ATTR_MATCH + ']::before {' +
@@ -593,6 +595,100 @@
   }
 
   // -------------------------------------------------------------------------
+  // Load the next posts early
+  // -------------------------------------------------------------------------
+
+  function preloadOn() {
+    return !!(compiled && compiled.preload && compiled.preload.screens > 0);
+  }
+
+  /**
+   * Facebook puts content-visibility: auto on feed-list children, so the browser skips
+   * what's inside the marker until it is about 1.5 screens away, and a skipped element
+   * never counts as visible, whatever the margin. Switch that off for the marker only
+   * (it's a spinner, so it costs nothing); posts keep it.
+   */
+  function preloadCss() {
+    if (!preloadOn()) return '';
+    return compiled.parentSelector + ' > :is(' + compiled.preload.markerSelector + '):not(' +
+      compiled.unitSelector + ') { content-visibility: visible !important; }';
+  }
+
+  /**
+   * The feed list ends with a small marker element. Facebook watches it with an
+   * IntersectionObserver and asks for the next posts only once it is ON SCREEN; they
+   * take about 3 s, which is the pause at the bottom of the feed.
+   *
+   * So IntersectionObserver is replaced by a subclass that behaves the same except for
+   * that marker (and what's inside it), which is watched by a twin observer (same
+   * callback) whose bottom edge is extended by preload.screens screens. Facebook then
+   * loads the next batch itself, just earlier: nothing is scrolled, faked or requested
+   * by us. Hidden posts take no space, so only posts you can see count.
+   *
+   * Must run at document start: Facebook creates its shared observer while loading.
+   * Marker selector, page and distance: rules.json "preload". screens 0 = off.
+   */
+  function installPreload() {
+    var Native = window.IntersectionObserver;
+    if (!Native || Native.__fbm) return;
+
+    // The marker: a feed-list child matching preload.markerSelector with no post after it.
+    // Anything inside it counts too: on Feeds the element that really triggers loading is
+    // a tracking image (data-fd-action) in the marker, watched separately.
+    function isEndMarker(target) {
+      var p = compiled && compiled.preload;
+      if (!preloadOn() || !new RegExp(p.pathPattern).test(location.pathname)) return false;
+      // Ranked feed, groups, profiles: a 1 px trigger a few posts before the end.
+      // (Taller children with the same attribute are page sections, so check the height.)
+      if (p.triggerSelector && target.matches && target.matches(p.triggerSelector) && !isUnit(target) &&
+          target.parentElement && target.parentElement.matches(compiled.parentSelector)) {
+        return target.offsetHeight <= 2;
+      }
+      var el = target.closest && target.closest(p.markerSelector);
+      if (!el || isUnit(el)) return false;
+      if (!el.parentElement || !el.parentElement.matches(compiled.parentSelector)) return false;
+      for (var next = el.nextElementSibling; next; next = next.nextElementSibling) {
+        if (isUnit(next)) return false;
+      }
+      return true;
+    }
+
+    class EarlyObserver extends Native {
+      constructor(callback, options) {
+        super(callback, options);
+        // Only observers of the whole screen; ones inside a scrolling box are left alone.
+        this.fbmCallback = options && (options.root || options.rootMargin) ? null : callback;
+        this.fbmTwin = null;   // created the first time this observer is given the marker
+      }
+      observe(el) {
+        if (!this.fbmCallback || !isEndMarker(el)) return super.observe(el);
+        if (!this.fbmTwin) {
+          var self = this;
+          this.fbmTwin = new Native(function (entries) { self.fbmCallback.call(self, entries, self); }, {
+            threshold: this.thresholds,
+            rootMargin: '0px 0px ' + Math.round(compiled.preload.screens * 100) + '% 0px'
+          });
+        }
+        this.fbmTwin.observe(el);
+      }
+      unobserve(el) {
+        super.unobserve(el);
+        if (this.fbmTwin) this.fbmTwin.unobserve(el);
+      }
+      disconnect() {
+        super.disconnect();
+        if (this.fbmTwin) this.fbmTwin.disconnect();
+      }
+      takeRecords() {
+        var records = super.takeRecords();
+        return this.fbmTwin ? records.concat(this.fbmTwin.takeRecords()) : records;
+      }
+    }
+    EarlyObserver.__fbm = true;
+    window.IntersectionObserver = EarlyObserver;
+  }
+
+  // -------------------------------------------------------------------------
   // No video autoplay
   // -------------------------------------------------------------------------
 
@@ -766,6 +862,47 @@
     return !!el && f.titleText.map(function (t) { return t.toLowerCase(); }).indexOf(clean(el.textContent)) >= 0;
   }
 
+  /**
+   * Facebook's Feeds chips (All, Friends…) as [{ key, el, selected }], looked up only in
+   * the header that holds the "Feeds" title, so a "Groups" button in a post can't match.
+   *
+   * Which one is selected: aria-selected where Facebook sets it. Since December 2026 it
+   * doesn't, and only the text colour differs, so it's the one chip whose colour no
+   * other chip shares (this works in light and dark mode alike).
+   */
+  function feedsChips() {
+    var f = compiled.feeds;
+    var labels = (f && f.filterChips) || {};
+    var title = f && document.querySelector(f.titleSelector);
+    var header = title && (fixedAncestor(title) || title.parentElement);
+    if (!header) return [];
+    var chips = [];
+    header.querySelectorAll(f.chipSelector || '[role="tab"], [role="button"][aria-label]').forEach(function (el) {
+      var text = clean(el.textContent);
+      Object.keys(labels).forEach(function (key) {
+        if (labels[key].toLowerCase() === text) {
+          chips.push({ key: key, el: el, selected: el.getAttribute('aria-selected') === 'true' });
+        }
+      });
+    });
+    if (chips.length > 2 && !chips.some(function (c) { return c.selected; })) {
+      var colors = chips.map(function (c) { return textColor(c.el); });
+      var odd = chips.filter(function (c, i) { return colors.indexOf(colors[i]) === colors.lastIndexOf(colors[i]); });
+      if (odd.length === 1) odd[0].selected = true;
+    }
+    return chips;
+  }
+
+  // The colour an element's text is really drawn in: read from the parent of its first
+  // non-blank text node, because empty decorative boxes can come first.
+  function textColor(el) {
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      if (clean(walker.currentNode.nodeValue)) return getComputedStyle(walker.currentNode.parentElement).color;
+    }
+    return '';
+  }
+
   // Facebook's click handlers sit on the nearest ancestor with data-action-id.
   function tapFb(el) {
     var target = el;
@@ -837,8 +974,10 @@
       var label = f.filterChips && f.filterChips[filterKey];
       // "All" is what Feeds opens on; tap it only when switching back from another chip.
       if (!label || (filterKey === 'all' && !onFeedsAlready)) return done();
-      waitFor(function () { return findText([label.toLowerCase()]); }, function (chip) {
-        tap(chip);
+      waitFor(function () {
+        return feedsChips().filter(function (c) { return c.key === filterKey; })[0];
+      }, function (chip) {
+        tap(chip.el);
         setTimeout(done, 600);
       });
     }
@@ -934,11 +1073,7 @@
     }
     var chip = null;
     if (feeds) {
-      var chips = compiled.feeds.filterChips || {};
-      document.querySelectorAll('[role="tab"][aria-selected="true"]').forEach(function (t) {
-        var label = clean(t.textContent);
-        Object.keys(chips).forEach(function (k) { if (chips[k].toLowerCase() === label) chip = k; });
-      });
+      feedsChips().forEach(function (c) { if (c.selected) chip = c.key; });
       if (!chip) chip = 'all';
     }
     return { active: active, badges: badges, feedScreen: path === '/' || path === '/home.php', chip: chip };
@@ -977,10 +1112,8 @@
     var label = compiled.feeds && compiled.feeds.filterChips && compiled.feeds.filterChips[key];
     if (!label) return;
     if (onFeedsScreen()) {
-      var tabs = document.querySelectorAll('[role="tab"]');
-      for (var i = 0; i < tabs.length; i++) {
-        if (clean(tabs[i].textContent) === label.toLowerCase()) return tapFb(tabs[i]);
-      }
+      var chip = feedsChips().filter(function (c) { return c.key === key; })[0];
+      if (chip) tapFb(chip.el);
       return;
     }
     if (document.querySelector(compiled.feeds.menuButtonSelector)) return switchToFeeds(key);
@@ -1043,6 +1176,7 @@
         compiled = compile(cfg);
       }
       applyStyles();
+      installPreload();
       installAutoplayBlock();
       installBlobKeeper();
       installSaveWatcher();

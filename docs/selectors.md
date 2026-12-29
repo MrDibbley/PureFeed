@@ -173,16 +173,50 @@ it with `ImageArea`. When that swap doesn't happen in time, the server version's
 showing). Working state: `top: 0; height: 100%`. Fixed by a `cssFixes` entry in
 rules.json, which filter.js injects as a stylesheet (2026-10-20).
 
-### Infinite scroll (why we can't preload earlier)
+### Infinite scroll and loading posts early
 
-The feed list ends with a loader child carrying `data-on-first-visibility-action-id`
-(about 214 px tall). Facebook requests the next batch when you're about 1.5 screens
-from it, and a batch takes about 3 s. Tested 2026-10-20, none of these trigger an
-earlier load: shifting the loader up with `position: relative; top: -Npx`, the same
-plus scroll events, and a synchronous scroll "peek". Facebook creates **no
-IntersectionObserver**; it tracks visibility from its own layout model
-(`data-actual-height`) on its own schedule. Faking `innerHeight` would work but would
-break the photo viewer, menus and sheets, which size themselves to the viewport.
+The feed list ends with a marker child. Facebook watches it with **IntersectionObservers
+created while the page loads**, with no look-ahead margin, and a batch then takes about
+2–7 s. (The 2026-10-20 note here said Facebook used none and that early loading was
+impossible. That was wrong: the logging was added after the page had loaded.)
+
+- **Feeds:** the marker has `data-on-visible-action-id`, 53 px tall. What really triggers
+  loading is a 1 px tracking image inside it (`data-fd-action`), watched separately. The
+  marker is kept for the whole session; the image is watched again after every batch.
+- **Groups, profiles, Pages and the ranked feed:** loading is really triggered by a
+  separate 1 px feed-list child with `data-fd-action`, a few posts **before** the end,
+  registered again after every batch (`preload.triggerSelector`; taller children with the
+  same attribute are page sections, so filter.js checks the height). Their end marker is
+  `data-on-visible-action-id`, 38 px, registered only once.
+- **Ranked feed:** the marker has `data-on-first-visibility-action-id`, 214 px tall.
+- **The "1.5 screens":** feed-list children have `content-visibility: auto`, so the browser
+  skips what's inside the marker until it is about 1.5 screens away. Skipped elements
+  never count as visible, whatever margin the observer has.
+
+`installPreload()` in filter.js gives the marker and its contents a bottom margin of
+`preload.screens` screens, and sets `content-visibility: visible` on the marker only.
+
+Measured on a Galaxy S25 Ultra, Feeds, 2026-12-29 (end marker on screen = you're waiting):
+
+| Look-ahead | Pace | Time waiting | Closest to the end |
+|---|---|---|---|
+| off | a flick every 1.8 s, 25 s | 4.5 s | reached it |
+| 6 screens | same | 0 s | 3.2 screens |
+| 6 screens | hard flicks every 0.9 s, 20 s | 1.5 s | reached it |
+| 10 screens | same | 0 s | 2.0 screens |
+
+With 10 screens, steady scrolling for 17 s never got closer to the end than 9.5 screens on
+a group, a profile and a Page, and 4.5 on the ranked feed (before: all three reached or
+nearly reached it). `preload.pathPattern` limits this to those pages; Alerts, Menu,
+search and a Page's photos were checked and are untouched (Messages redirected, so it
+wasn't checked).
+
+**Feeds chips changed (seen 2026-12-29):** they are now `role="button"` with an
+`aria-label` ("Friends"…), not `role="tab"` with `aria-selected`. The selected one differs
+only in its text colour, so `feedsChips()` in filter.js picks the chip whose colour no
+other chip shares. It accepts both kinds of markup (`feeds.chipSelector`).
+
+Left alone, Feeds stops at about 22 posts, so it doesn't keep loading in the background.
 
 ### Native frame (PureFeed navigation)
 

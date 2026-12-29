@@ -29,6 +29,8 @@ to see. Sideload only; not on the Play Store.
 - **Start on Feeds:** opens Facebook's chronological "Feeds" view (newest first)
   instead of the ranked feed, optionally filtered to Friends, Favourites, Groups or
   Pages. Back takes you to the normal feed.
+- **Posts load early:** the next posts load about 10 screens before you reach the
+  end, so you don't wait at the bottom. Works in the feeds, groups, profiles and Pages.
 - **No video autoplay:** videos only play when you tap them, and keep their
   thumbnail until then.
 - **Save photos:** Save in a photo's ⋯ menu stores it in **Pictures/PureFeed**.
