@@ -13,9 +13,9 @@ import java.util.UUID
 
 /**
  * "Dump DOM": asks filter.js for a sanitised copy of the page HTML, reassembles the
- * chunks, saves it under Android/data/app.purefeed/files/dumps/ and opens the
+ * chunks, saves it under Android/data/io.github.mrdibbley.purefeed/files/dumps/ and opens the
  * share sheet. Also reachable with:
- *   adb pull /sdcard/Android/data/app.purefeed/files/dumps/
+ *   adb pull /sdcard/Android/data/io.github.mrdibbley.purefeed/files/dumps/
  */
 class DomDumper(private val context: Context) {
 

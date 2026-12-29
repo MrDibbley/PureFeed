@@ -58,6 +58,18 @@ Needs **Android 8.0 or newer**.
 3. Open the APK on your phone and allow installing from that source when asked.
 4. Log in to Facebook in the app as usual.
 
+### Moving from 1.0.7 or older
+
+In 1.1.0 the app's package name changed from `app.purefeed` to
+`io.github.mrdibbley.purefeed`, the name registered with Google. Android treats it as a
+new app, so the in-app updater can't make this one jump:
+
+1. Note down your keywords, muted names and custom CSS.
+2. Install 1.1.0 or newer from the steps above. It appears next to the old app.
+3. Log in to Facebook, set up your filters, then uninstall the old PureFeed.
+
+Later updates install from inside the app again. The signing certificate is unchanged.
+
 ### Verifying a download
 
 Each release lists two SHA-256 values and includes a `SHA256SUMS.txt` file.
@@ -99,7 +111,7 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ```
 
 The APK lands in `app/build/outputs/apk/debug/app-debug.apk`. Debug builds install
-as **PureFeed debug** (`app.purefeed.debug`) alongside the release app. They also
+as **PureFeed debug** (`io.github.mrdibbley.purefeed.debug`) alongside the release app. They also
 allow `chrome://inspect` on the WebView, for selector research.
 
 Install over USB with debugging enabled:

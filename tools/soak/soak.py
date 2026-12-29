@@ -13,7 +13,7 @@ import base64, csv, json, os, random, socket, struct, subprocess, sys, threading
 
 OUT = sys.argv[1]
 MINUTES = float(sys.argv[2]) if len(sys.argv) > 2 else 45
-PKG = sys.argv[3] if len(sys.argv) > 3 else "app.purefeed.debug"
+PKG = sys.argv[3] if len(sys.argv) > 3 else "io.github.mrdibbley.purefeed.debug"
 ADB = os.path.expanduser("~/Library/Android/sdk/platform-tools/adb")
 PORT = 9224
 os.makedirs(OUT, exist_ok=True)

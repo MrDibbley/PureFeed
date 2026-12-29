@@ -30,7 +30,7 @@ import java.io.File
  *
  * Images go to Pictures/PureFeed (shown in the gallery), anything else to Download/PureFeed.
  * On Android 8–9 the public folders need a storage permission this app doesn't ask for,
- * so files go to the app's own folder there (Android/data/app.purefeed/files/…).
+ * so files go to the app's own folder there (Android/data/io.github.mrdibbley.purefeed/files/…).
  */
 /** What the feed screen shows while saving: a spinner while [busy], else a short result. */
 data class SaveStatus(val text: String, val busy: Boolean)

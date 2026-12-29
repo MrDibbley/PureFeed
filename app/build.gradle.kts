@@ -19,13 +19,15 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.purefeed"
+        // The public package name, registered with Google. The Kotlin code stays in
+        // app.purefeed (namespace), which nobody sees. Up to 1.0.7 this was app.purefeed too.
+        applicationId = "io.github.mrdibbley.purefeed"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
+        versionCode = 9
         // -Ppurefeed.versionName=1.0.0-test builds a release that thinks it's older, to test
         // the in-app updater end to end against the real latest release. Never publish one.
-        versionName = providers.gradleProperty("purefeed.versionName").getOrElse("1.0.7")
+        versionName = providers.gradleProperty("purefeed.versionName").getOrElse("1.1.0")
     }
 
     signingConfigs {
